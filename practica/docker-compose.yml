@@ -1,0 +1,78 @@
+services:
+  # Base de Datos
+  postgres:
+    image: postgres:15-alpine
+    container_name: megaline_db
+    restart: always
+    environment:
+      - POSTGRES_USER=admin
+      - POSTGRES_PASSWORD=admin
+      - POSTGRES_DB=megaline_raw
+      - TZ=UTC
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d megaline_raw"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - megaline_network
+
+  # Visualizador
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: megaline_pgadmin
+    restart: always
+    environment:
+      - PGADMIN_DEFAULT_EMAIL=admin@admin.com
+      - PGADMIN_DEFAULT_PASSWORD=admin
+    ports:
+      - "8085:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - megaline_network
+
+  # Orquestador
+  mage:
+    image: mageai/mageai:latest
+    container_name: megaline_mage
+    restart: always
+    environment:
+      - DEFAULT_OWNER_EMAIL=admin@admin.com
+      - DEFAULT_OWNER_PASSWORD=admin
+    ports:
+      - "6789:6789"
+    volumes:
+      - ./mage_data:/home/src
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - megaline_network
+
+  # Procesamiento Big Data
+  pyspark:
+    image: jupyter/pyspark-notebook:latest
+    container_name: megaline_spark
+    ports:
+      - "8888:8888"   # Jupyter
+      - "4040:4040"   # Spark UI
+    volumes:
+      - ./notebooks:/home/jovyan
+    user: root
+    environment:
+      - SPARK_LOCAL_IP=0.0.0.0
+    networks:
+      - megaline_network
+
+networks:
+  megaline_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
